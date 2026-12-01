@@ -15,7 +15,7 @@ const allowed = (process.env.CLIENT_URL || 'http://localhost:5173')
   .filter(Boolean);
 app.use(
   cors({
-    origin: (origin, cb) => (!origin || allowed.includes(origin) ? cb(null, true) : cb(new Error('Not allowed by CORS'))),
+    origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)),
   })
 );
 app.use(express.json({ limit: '100kb' }));
