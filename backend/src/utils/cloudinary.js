@@ -1,9 +1,15 @@
-const cloudinary = require('cloudinary').v2;
-const { HttpError } = require('../middleware/error');
+const cloudinary = require("cloudinary").v2;
+const { HttpError } = require("../middleware/error");
 
+// Check whether Cloudinary credentials are available.
 const configured = () =>
-  !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+  !!(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  );
 
+// Configure Cloudinary.
 function configure() {
   cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -13,26 +19,61 @@ function configure() {
   });
 }
 
-// Streams the in-memory buffer straight to Cloudinary; nothing touches disk.
-function uploadBuffer(buffer, folder = 'shopsphere/products') {
-  if (!configured()) throw new HttpError(500, 'Image uploads are not configured on the server');
+// Upload an image directly from memory to Cloudinary.
+function uploadBuffer(buffer, folder = "shopsphere/products") {
+  if (!configured()) {
+    throw new HttpError(500, "Image uploads are not configured on the server");
+  }
+
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new HttpError(400, "Invalid or empty image file");
+  }
+
   configure();
+
   return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream({ folder, resource_type: 'image' }, (err, result) =>
-      err ? reject(err) : resolve({ url: result.secure_url, publicId: result.public_id })
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: "image",
+      },
+      (err, result) => {
+        if (err) {
+          return reject(err);
+        }
+
+        if (!result || !result.secure_url) {
+          return reject(new Error("Cloudinary image upload failed"));
+        }
+
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+        });
+      },
     );
+
+    stream.on("error", reject);
     stream.end(buffer);
   });
 }
 
+// Delete an image from Cloudinary.
 async function deleteImage(publicId) {
-  if (!publicId || !configured()) return;
+  if (!publicId || !configured()) {
+    return;
+  }
+
   configure();
+
   try {
     await cloudinary.uploader.destroy(publicId);
-  } catch (e) {
-    console.warn('Cloudinary delete failed:', e.message);
+  } catch (error) {
+    console.warn("Cloudinary delete failed:", error.message);
   }
 }
 
-module.exports = { uploadBuffer, deleteImage };
+module.exports = {
+  uploadBuffer,
+  deleteImage,
+};
